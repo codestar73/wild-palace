@@ -1,0 +1,13 @@
+{
+  "locale": "de-de",
+  "language": "German",
+  "market": "Germany",
+  "currency": "EUR",
+  "measurementSystem": "metric",
+  "urlPrefix": "/de-de",
+  "terminology": {
+    "wallpaperPaste": "Tapetenkleister",
+    "measurementExample": "Zentimeter und Meter",
+    "roomTerm": "Zimmer"
+  }
+}

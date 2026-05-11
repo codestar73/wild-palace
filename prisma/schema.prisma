@@ -32,3 +32,59 @@ model Session {
   refreshToken        String?
   refreshTokenExpires DateTime?
 }
+
+model KeywordCandidate {
+  id             String   @id @default(cuid())
+  shop           String
+  keyword        String
+  locale         String   @default("en-us")
+  intentJson     String
+  clusterKey     String
+  status         String   @default("draft")
+  matchedCount   Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  plps PlpPage[]
+
+  @@index([shop, status])
+  @@index([shop, clusterKey])
+}
+
+model PlpPage {
+  id                String   @id @default(cuid())
+  shop              String
+  keywordCandidateId String?
+  primaryKeyword    String
+  locale            String   @default("en-us")
+  slug              String
+  status            String   @default("draft")
+  intentJson        String
+  productIdsJson    String
+  contentJson       String?
+  seoJson           String?
+  shopifyPageId     String?
+  canonicalPlpId    String?
+  noindex           Boolean  @default(true)
+  productCount      Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  keywordCandidate KeywordCandidate? @relation(fields: [keywordCandidateId], references: [id])
+
+  @@unique([shop, locale, slug])
+  @@index([shop, status])
+  @@index([shop, primaryKeyword])
+}
+
+model AppSettings {
+  id              String   @id @default(cuid())
+  shop            String   @unique
+  aiProvider      String   @default("mock")
+  aiModel         String   @default("mock-seo-writer")
+  defaultLocales  String   @default("en-us")
+  brandTone       String   @default("Premium, practical, interior-design-led")
+  competitorUrls  String   @default("[]")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}

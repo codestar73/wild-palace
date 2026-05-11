@@ -1,0 +1,13 @@
+{
+  "locale": "en-au",
+  "language": "English",
+  "market": "Australia",
+  "currency": "AUD",
+  "measurementSystem": "metric",
+  "urlPrefix": "/en-au",
+  "terminology": {
+    "wallpaperPaste": "wallpaper adhesive",
+    "measurementExample": "centimetres and metres",
+    "roomTerm": "room"
+  }
+}

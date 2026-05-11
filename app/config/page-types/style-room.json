@@ -1,0 +1,33 @@
+{
+  "id": "style-room",
+  "category": "intent-match",
+  "meta": {
+    "title": "Style by room PLP",
+    "description": "Wallpaper pages matching a visual style with a room intent"
+  },
+  "seo": {
+    "title_template": "{style} Wallpaper for {room}s | Wild Palace",
+    "description_template": "Shop {style} wallpaper for {room}s with curated designs, installation guidance, and market-aware buying advice.",
+    "keywords_template": ["{style} wallpaper {room}", "{room} wallpaper ideas", "{style} wall mural {room}"]
+  },
+  "generation": {
+    "temperature": 0.5,
+    "section_count": 4,
+    "system_prompt": "You are an interior design and technical SEO expert for premium wallpaper ecommerce.",
+    "user_prompt_template": "Create a localized SEO PLP as valid JSON only. INTENT: {intent_json} PRODUCTS: {products_json} LOCALE: {locale_json} RELATED_PLPS: {related_plps_json}"
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["h1", "intro", "sections", "faq", "schema_markup", "meta_title", "meta_description", "image_alt_text"],
+    "properties": {
+      "h1": { "type": "string" },
+      "intro": { "type": "string" },
+      "sections": { "type": "array", "minItems": 3 },
+      "faq": { "type": "array", "minItems": 4 },
+      "schema_markup": { "type": "object" },
+      "meta_title": { "type": "string", "maxLength": 60 },
+      "meta_description": { "type": "string" },
+      "image_alt_text": { "type": "array", "minItems": 1 }
+    }
+  }
+}

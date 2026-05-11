@@ -1,0 +1,13 @@
+{
+  "locale": "en-us",
+  "language": "English",
+  "market": "United States",
+  "currency": "USD",
+  "measurementSystem": "imperial",
+  "urlPrefix": "/en-us",
+  "terminology": {
+    "wallpaperPaste": "wallpaper paste",
+    "measurementExample": "feet and inches",
+    "roomTerm": "room"
+  }
+}
