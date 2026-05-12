@@ -1,7 +1,7 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "@remix-run/node";
 import { redirect } from "@remix-run/node";
 import { Form, useLoaderData } from "@remix-run/react";
-import { Badge, BlockStack, Button, Card, Layout, Page, Text } from "@shopify/polaris";
+import { Badge, BlockStack, Button, Card, Checkbox, Layout, Page, Text } from "@shopify/polaris";
 import { TitleBar } from "@shopify/app-bridge-react";
 import prisma from "../db.server";
 import { authenticate } from "../shopify.server";
@@ -53,10 +53,14 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const intent = JSON.parse(keyword.intentJson) as ParsedIntent;
   const products = await fetchCatalogProducts(admin);
   const matches = matchProducts(intent, products);
-  const selectedProducts = matches.slice(0, 12).map((match) => match.product);
+  const selectedIds = formData.getAll("productId").map(String);
+  const selectedProducts = matches
+    .filter((match) => selectedIds.length === 0 || selectedIds.includes(match.product.id))
+    .slice(0, 12)
+    .map((match) => match.product);
 
-  if (!isPublishableMatch(matches)) {
-    await prisma.keywordCandidate.update({ where: { id: keyword.id }, data: { status: "needs_review", matchedCount: matches.length } });
+  if (selectedProducts.length < 6) {
+    await prisma.keywordCandidate.update({ where: { id: keyword.id }, data: { status: "needs_review", matchedCount: selectedProducts.length } });
     return redirect("/app/keywords");
   }
 
@@ -89,21 +93,20 @@ export default function NewPlp() {
               ) : null}
               <Form method="post">
                 <input type="hidden" name="keywordId" value={keyword.id} />
-                <Button submit variant="primary" disabled={!publishable}>Generate PLP draft</Button>
-              </Form>
-            </BlockStack>
-          </Card>
-        </Layout.Section>
-        <Layout.Section>
-          <Card>
-            <BlockStack gap="300">
-              <Text as="h2" variant="headingMd">Matched products</Text>
-              {matches.map((match) => (
-                <BlockStack key={match.product.id} gap="100">
-                  <Text as="p" fontWeight="semibold">{match.product.title} — score {match.score}</Text>
-                  <Text as="p" tone="subdued">{match.reasons.join(", ") || "catalog match"}</Text>
+                <BlockStack gap="300">
+                  <Text as="h2" variant="headingMd">Manual product adjustment</Text>
+                  {matches.map((match) => (
+                    <Checkbox
+                      key={match.product.id}
+                      label={`${match.product.title} — score ${match.score} — ${match.reasons.join(", ") || "catalog match"}`}
+                      name="productId"
+                      value={match.product.id}
+                      defaultChecked
+                    />
+                  ))}
+                  <Button submit variant="primary" disabled={!publishable}>Generate PLP draft from selected products</Button>
                 </BlockStack>
-              ))}
+              </Form>
             </BlockStack>
           </Card>
         </Layout.Section>

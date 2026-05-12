@@ -1,37 +1,36 @@
 # Wild Palace Shopify SEO PLP App
 
-A Shopify Remix app for generating localized, SEO-optimized product listing pages (PLPs) from keyword intent and Shopify catalog matches.
-
-This project starts from the official Shopify Remix app template and implements the coding-test core loop:
+A Shopify Remix app that turns catalogue and keyword intent into localized, SEO-optimized Product Listing Pages (PLPs).
 
 ```txt
 Keyword input -> Intent parsing -> Product matching -> JSON content generation -> PLP review/publish
 ```
 
-## Current MVP scope
+The project starts from the official Shopify CLI Remix template and is installable on a Shopify development store.
 
-Implemented:
+## Implemented MVP scope
 
-- Shopify embedded Remix app scaffold.
-- Keyword manager with manual paste import.
+- Shopify embedded Remix app with OAuth/session handling from the Shopify template.
+- Dashboard with recent keyword candidates and PLP statuses.
+- Keyword manager with two ingestion modes:
+  - auto-discovery from product titles, descriptions, tags, and collections
+  - manual paste / CSV-style paste, splitting on new lines and commas
 - Rule-based intent parser for style, room, colour, attribute, use case, audience, and locale.
-- Product matching against Shopify product title, description, tags, handle, and collections.
-- Minimum product threshold: pages with fewer than 6 matches are marked `needs_review` and cannot be generated/published from the UI.
-- JSON page-type config files with output schema definitions.
-- Locale config files for `en-us`, `en-au`, and `de-de`.
-- Provider abstraction boundary for AI generation.
-- OpenAI provider selected by `AI_PROVIDER=openai` and `OPENAI_API_KEY`.
-- Deterministic mock SEO generator for local review without an API key.
-- JSON schema validation with retry before PLP draft persistence.
-- Draft PLP preview and Shopify Page publishing flow.
-- Generated `llms.txt` and `sitemap-ai.xml` routes.
-
-Not fully productionized yet:
-
-- Claude/Gemini provider implementations; OpenAI is implemented and the interface is provider-agnostic.
-- CSV upload UI; manual paste is implemented first because it exercises the same ingestion path.
-- Full semantic keyword embeddings; the MVP uses structured-intent clustering and weighted similarity.
-- Theme-level root hosting for `llms.txt`; current route is app-hosted and documents the production path.
+- Product matching against Shopify title, description, handle, tags, and collection membership.
+- Merchant product-match preview with manual checkbox adjustment before generation.
+- Minimum product threshold of 6 products. Below-threshold keywords are marked `needs_review` and cannot be generated.
+- JSON page-type configs with prompt templates and JSON Schema output validation.
+- Locale configs for `en-us`, `en-au`, and `de-de`.
+- LLM abstraction with OpenAI implementation and deterministic mock provider.
+- JSON-only AI generation with retry and validation before persistence.
+- Similarity/cannibalization checks before generation and before publish.
+- Shopify Pages API publishing.
+- JSON-LD stack: `CollectionPage`, `ItemList`, `FAQPage`, and `BreadcrumbList`.
+- Intent-aware product image alt text stored in generated content and rendered in the published page body.
+- Canonical, hreflang, noindex draft handling, and internal PLP links.
+- `llms.txt` and `sitemap-ai.xml` app routes.
+- Settings UI for provider, model, default locales, brand tone, and competitor URLs.
+- Seed script for sample wallpaper products.
 
 ## Setup
 
@@ -42,13 +41,13 @@ npm run prisma migrate dev -- --name init
 npm run dev
 ```
 
-On Windows, if the Cloudflare preview tunnel returns `502 Bad Gateway` while the local URL works, run the IPv4-safe dev script instead:
+On Windows, if the Cloudflare preview tunnel returns `502 Bad Gateway` while the local URL works, run:
 
 ```bash
 npm run dev:ipv4
 ```
 
-Shopify CLI login and app linking are still required for a real development store.
+This sets `NODE_OPTIONS=--dns-result-order=ipv4first`, which fixes a Windows localhost IPv4/IPv6 tunnel mismatch.
 
 ## Environment
 
@@ -56,93 +55,94 @@ Shopify CLI login and app linking are still required for a real development stor
 SHOPIFY_API_KEY=...
 SHOPIFY_API_SECRET=...
 SHOPIFY_APP_URL=...
-SCOPES=read_products,write_pages
-AI_PROVIDER=mock
-AI_MODEL=mock-seo-writer
-# For real AI generation:
-# OPENAI_API_KEY=...
-# AI_PROVIDER=openai
-# AI_MODEL=gpt-4o-mini
+SCOPES=read_products,write_products,write_online_store_pages
+
+# Real generation
+OPENAI_API_KEY=...
+AI_PROVIDER=openai
+AI_MODEL=gpt-4o-mini
+
+# Or deterministic local demo
+# AI_PROVIDER=mock
+# AI_MODEL=mock-seo-writer
 ```
 
-The MVP defaults to a mock provider so reviewers can inspect the complete flow without a paid LLM key. Set `AI_PROVIDER=openai` with `OPENAI_API_KEY` to use OpenAI for live JSON generation.
+The code calls `getAiProvider()` behind `AiProvider`. Switching providers is isolated to that boundary; OpenAI and mock are implemented, and Claude/Gemini would use the same `generateJson(input)` contract.
+
+## Sample product seed
+
+After the app has been installed and an offline Shopify session exists:
+
+```bash
+node scripts/seed-wallpapers.mjs
+```
+
+Override the target store if needed:
+
+```bash
+SHOPIFY_SEED_SHOP=your-store.myshopify.com node scripts/seed-wallpapers.mjs
+```
 
 ## Architecture
 
 ```txt
 app/routes
-  app.keywords.tsx       Keyword import and parsed intent review
-  app.plps.new.tsx       Product match preview and PLP draft generation
+  app._index.tsx         Dashboard
+  app.keywords.tsx       Keyword import, auto-discovery, parsed intent review
+  app.plps.new.tsx       Product match preview and manual adjustment
   app.plps.$id.tsx       Generated PLP preview and Shopify Page publishing
+  app.settings.tsx       AI/localization/brand settings
   llms[.]txt.tsx         AI crawler index route
   sitemap-ai[.]xml.tsx   AI-specific sitemap route
 
 app/services
-  keywords/intentParser.server.ts
-  matching/productMatcher.server.ts
-  matching/similarity.server.ts
+  ai/aiProvider.server.ts
+  aiPresence/llmsTxt.server.ts
+  aiPresence/sitemapAi.server.ts
   generation/configLoader.server.ts
   generation/plpGenerator.server.ts
   generation/schemaValidator.server.ts
   generation/seoBuilder.server.ts
-  ai/aiProvider.server.ts
+  keywords/discovery.server.ts
+  keywords/intentParser.server.ts
+  matching/productMatcher.server.ts
+  matching/relatedPlps.server.ts
+  matching/similarity.server.ts
   shopify/products.server.ts
   shopify/publishing.server.ts
-  aiPresence/llmsTxt.server.ts
-  aiPresence/sitemapAi.server.ts
 ```
 
 ## How thin content is prevented
 
-A PLP must match at least 6 products before it can be generated. Product matching happens before content generation. If fewer than 6 products match, the keyword candidate is marked:
+A keyword must match at least 6 products before generation. Product matching happens before AI generation. If fewer than 6 products match, the app:
 
-```txt
-needs_review
-```
+1. saves the match count,
+2. marks the candidate `needs_review`,
+3. disables PLP generation,
+4. keeps the idea out of the publishing pipeline.
 
-and the UI disables generation. In production, these pages should remain `noindex` until a merchant manually adjusts the product set or rejects the keyword.
+Draft/ready PLPs remain `noindex` until the final publish action succeeds.
 
 ## What happens when a query matches fewer than 6 products?
 
-The app:
-
-1. Saves the match count.
-2. Sets the keyword status to `needs_review`.
-3. Blocks PLP generation from the preview page.
-4. Explains why the keyword cannot be published.
-
-This avoids publishing weak pages that would be bad for users and risky for search quality.
+The candidate is surfaced to the merchant as `needs_review`. The merchant can improve catalogue tagging, adjust the keyword, or reject it. The app does not publish thin or misleading pages.
 
 ## Prompt and page differentiation strategy
 
-Each page type is controlled by JSON config under:
+Each page type is controlled by JSON config under `app/config/page-types`. The generation brief includes:
 
-```txt
-app/config/page-types
-```
+- parsed intent JSON,
+- matched product JSON,
+- locale JSON,
+- related published PLPs,
+- brand tone,
+- output schema.
 
-The config defines:
-
-- page metadata
-- SEO templates
-- generation prompt
-- output schema
-
-The generation brief includes:
-
-- parsed intent JSON
-- matched products JSON
-- locale JSON
-- related PLPs
-- brand tone
-
-That means adjacent pages are differentiated by real intent and product data, not only keyword substitution. For example, `botanical wallpaper living room` and `botanical wallpaper bedroom` receive different room context, buying considerations, internal links, and product matches.
+Adjacent queries receive different products, room/use-case context, locale terms, internal links, and buying guidance. The model is instructed to return JSON only. Responses are validated against the configured schema and retried once; invalid output is never published.
 
 ## How related PLPs link to each other
 
-The generation service loads existing published PLPs and passes them into the generation brief. Generated content includes `internal_links`, rendered during Shopify Page publishing.
-
-MVP relation logic is simple: use recent published PLPs. Production should improve this by scoring shared style, room, use case, colour, and audience.
+Published PLPs are scored against the new page intent using weighted intent similarity. The highest-scoring pages are passed into the AI brief and rendered as `internal_links`. This means a page like `botanical wallpaper living room` can link to related style or room pages, and newly generated pages can reference existing topical clusters.
 
 ## Publishing mechanism choice
 
@@ -150,17 +150,15 @@ This MVP uses the Shopify Pages API.
 
 Why:
 
-- It is straightforward to test on a development store.
-- It creates real Shopify-hosted landing pages.
-- It keeps the coding test focused on data flow, SEO validation, and architecture.
+- It creates real Shopify-hosted landing pages on a dev store.
+- It is simple for reviewers to install and verify.
+- It keeps the test focused on the core loop and SEO pipeline.
 
-Tradeoff:
-
-- For a production-scale PLP system, Metaobjects plus a theme/app-proxy renderer may be better because content fields, schema, and locale variants can be managed more structurally.
+Tradeoff: for production-scale PLP management, Metaobjects plus an app-proxy/theme renderer would give stronger field-level structure, reusable rendering, and better root-level files such as `/llms.txt`.
 
 ## Multi-locale design
 
-Locale is config-driven:
+Locales are configuration-driven:
 
 ```txt
 app/config/locales/en-us.json
@@ -168,52 +166,37 @@ app/config/locales/en-au.json
 app/config/locales/de-de.json
 ```
 
-A locale config defines:
-
-- language
-- market
-- currency
-- measurement system
-- URL prefix
-- market terminology
-
-Adding a new locale should mean adding a new JSON file and selecting it in the UI. No matching or generation code should need to change.
+A locale defines language, market, currency, measurement system, URL prefix, and terminology. Adding a new market means adding another locale JSON file and selecting it in the merchant UI/settings. The generation prompt receives locale JSON directly, so language, units, terminology, currency, slug/canonical path, and hreflang can change without refactoring the pipeline.
 
 ## AI retrieval optimization
 
-The app supports AI discoverability through:
+The app is designed for Google and AI answer engines:
 
-- `llms.txt`: plain-language store and PLP index.
-- `sitemap-ai.xml`: curated metadata sitemap for quality-approved PLPs.
-- Standalone FAQ answers.
-- First paragraph that clearly declares the page topic.
-- JSON-LD stack including `CollectionPage`, `ItemList`, `FAQPage`, and `BreadcrumbList`.
+- `llms.txt` route provides a plain-language index of the store and published PLPs.
+- `sitemap-ai.xml` exposes quality-approved PLPs with keyword, intent, locale, and product count.
+- FAQ answers are standalone and directly citable.
+- Intros explicitly declare the page topic in the first 100 words.
+- JSON-LD includes `CollectionPage`, `ItemList`, `FAQPage`, and `BreadcrumbList`.
+- Published pages include intent-aware alt text and related PLP links.
 
 ## Cannibalization prevention
 
-The MVP implements the first layer with structured cluster keys:
+The MVP uses three layers:
 
-```txt
-locale|style|room|useCase|color|attribute
-```
+1. **Keyword clustering before generation** via `locale|style|room|useCase|color|attribute` cluster keys.
+2. **Similarity check before generation and publish** using weighted intent similarity.
+3. **Canonical consolidation** by storing `canonicalPlpId` and marking near-duplicates `blocked_duplicate` + `noindex`.
 
-It also includes a weighted `intentSimilarity` helper. Production publishing should use this before final publish to block or canonicalize pages that are too close to existing PLPs.
-
-Definition of “too similar” in the current helper:
-
-```txt
-same locale and weighted intent similarity >= 0.78
-```
+Definition of “too similar”: same locale and weighted intent similarity `>= 0.78`.
 
 ## Known gaps and next steps
 
-1. Add Claude and Gemini providers behind `AiProvider` using the same JSON-generation contract as OpenAI.
-2. Add CSV upload beside manual paste.
-3. Add merchant-side manual product adjustment before generation.
-4. Enforce similarity blocking before publish, not only as a helper.
-5. Add hreflang groups across locale variants.
-6. Store `llms.txt` at the Shopify root through a production-appropriate mechanism.
-7. Add automated tests for intent parsing, matching, schema validation, and SEO output.
+1. Add Claude and Gemini provider classes behind the existing `AiProvider` interface.
+2. Replace CSV-style paste with a dedicated CSV file upload component.
+3. Move `llms.txt` to true store-root hosting through a production theme/app-proxy approach.
+4. Add richer hreflang grouping for all locale variants of the same canonical intent.
+5. Add automated tests for parsing, matching, schema validation, duplication, and SEO output.
+6. Update existing related PLP links when a new PLP is published, not only during generation.
 
 ## Example generated PLPs
 
@@ -222,26 +205,54 @@ same locale and weighted intent similarity >= 0.78
 ```json
 {
   "h1": "botanical wallpaper living room",
-  "intro": "Botanical wallpaper living room curated for the United States...",
+  "intro": "Botanical wallpaper living room is a curated guide for shoppers comparing leafy, nature-led wallpaper designs for social spaces. The products below are selected from catalogue signals such as botanical tags, living-room context, product descriptions, and collection membership.",
   "sections": [
-    { "heading": "Why choose botanical wallpaper living room?", "body": "..." },
-    { "heading": "How to use this wallpaper in living room", "body": "..." },
-    { "heading": "Product selection notes", "body": "..." }
+    { "heading": "Choosing botanical wallpaper for a living room", "body": "Look for patterns with enough scale to hold a feature wall without overwhelming sofas, artwork, and natural light." },
+    { "heading": "How the products were matched", "body": "The matcher prioritised botanical style terms, living room references, green and nature-led tags, and premium wallpaper descriptions." },
+    { "heading": "Buying and styling notes", "body": "For US buyers, measurements and planning guidance should use feet and inches, with clear notes about roll coverage and wall width." }
   ],
   "faq": [
-    { "question": "What is this page about?", "answer": "This page is about botanical wallpaper living room..." }
+    { "question": "What is botanical wallpaper for living rooms?", "answer": "Botanical wallpaper for living rooms is wallpaper with leaf, plant, floral, or garden-inspired motifs selected for shared living spaces rather than bedrooms or nurseries." },
+    { "question": "How were these wallpapers selected?", "answer": "Products were selected by matching the keyword intent against Shopify product titles, descriptions, tags, handles, and collection names." },
+    { "question": "Can botanical wallpaper work in a small living room?", "answer": "Yes. Smaller living rooms usually benefit from lighter botanical palettes, medium-scale motifs, and one intentional feature wall." },
+    { "question": "Why are unrelated dark wallpapers excluded?", "answer": "The matcher penalizes unsuitable moods for sensitive room intents and requires catalogue evidence that products fit the target page." }
+  ],
+  "schema_markup": {},
+  "meta_title": "Botanical Wallpaper Living Room | Wild Palace",
+  "meta_description": "Shop botanical living room wallpaper with curated product matches, buying guidance, FAQs, and styling tips.",
+  "image_alt_text": [
+    { "productId": "gid://shopify/Product/1", "alt": "Sage botanical wallpaper matched for a living room feature wall" }
+  ],
+  "internal_links": [
+    { "slug": "botanical-wallpaper-bedroom", "anchor": "botanical wallpaper bedroom" }
   ]
 }
 ```
 
-### 2. Use-case: peel and stick for renters
+### 2. Use-case-based: peel and stick for renters
 
 ```json
 {
   "h1": "peel and stick wallpaper for renters",
-  "intro": "Peel and stick wallpaper for renters focused on removable, low-commitment decorating...",
-  "sections": [],
-  "faq": []
+  "intro": "Peel and stick wallpaper for renters helps apartment dwellers find removable wallpaper that can refresh a room without a permanent installation. This page focuses on renter-safe product matches, easier application, and low-commitment styling.",
+  "sections": [
+    { "heading": "Why renters choose peel and stick wallpaper", "body": "Removable wallpaper gives renters a way to personalize apartments while reducing the risk of permanent wall changes." },
+    { "heading": "Product matching logic", "body": "Products are selected when tags and descriptions mention peel and stick, removable installation, renters, apartments, or easy install." },
+    { "heading": "Installation considerations", "body": "Clean, smooth walls and careful measurement are more important than aggressive adhesive strength for renter-friendly installations." }
+  ],
+  "faq": [
+    { "question": "Is peel and stick wallpaper suitable for renters?", "answer": "Peel and stick wallpaper can be suitable for renters when it is explicitly removable and applied to clean, smooth, well-painted walls." },
+    { "question": "Will removable wallpaper damage walls?", "answer": "Removable wallpaper is designed to reduce damage risk, but results depend on wall condition, paint quality, humidity, and removal technique." },
+    { "question": "How were renter-friendly products selected?", "answer": "The app matched products using renter, removable, peel and stick, apartment, and easy-install catalogue signals." },
+    { "question": "Why does the app require at least six products?", "answer": "The six-product minimum prevents thin PLPs that would not give renters enough meaningful options to compare." }
+  ],
+  "schema_markup": {},
+  "meta_title": "Peel and Stick Wallpaper for Renters",
+  "meta_description": "Find removable peel and stick wallpaper for renters with curated product matches and practical apartment guidance.",
+  "image_alt_text": [
+    { "productId": "gid://shopify/Product/5", "alt": "Removable linen peel and stick wallpaper for renter-friendly apartment decor" }
+  ],
+  "internal_links": []
 }
 ```
 
@@ -250,8 +261,24 @@ same locale and weighted intent similarity >= 0.78
 ```json
 {
   "h1": "botanische tapete wohnzimmer",
-  "intro": "Eine lokalisierte PLP für Käuferinnen und Käufer in Deutschland mit EUR, metrischen Maßen und deutscher Terminologie.",
-  "sections": [],
-  "faq": []
+  "intro": "Botanische Tapete Wohnzimmer ist eine lokalisierte Produktseite für Käuferinnen und Käufer in Deutschland, die natürliche Tapetenmotive für Wohnräume suchen. Die Auswahl berücksichtigt deutsche Begriffe, metrische Maße und EUR im strukturierten SEO-Kontext.",
+  "sections": [
+    { "heading": "Botanische Tapeten im Wohnzimmer einsetzen", "body": "Blatt- und Pflanzenmotive wirken besonders gut, wenn Farben, Möbel und Tageslicht zusammen ein ruhiges Gesamtbild ergeben." },
+    { "heading": "Lokale Kaufberatung", "body": "Für Deutschland nutzt die Seite metrische Maße wie Zentimeter und Meter sowie EUR-bezogene Schema-Daten." },
+    { "heading": "Warum diese Produkte passen", "body": "Die Produktauswahl basiert auf botanischen Tags, Wohnraum-Hinweisen, Beschreibungen und Kollektionen im Shopify-Katalog." }
+  ],
+  "faq": [
+    { "question": "Worum geht es auf dieser Seite?", "answer": "Diese Seite behandelt botanische Tapeten für Wohnzimmer und zeigt passende Produkte, Kaufhinweise und häufige Fragen für den deutschen Markt." },
+    { "question": "Welche Maße werden verwendet?", "answer": "Für den deutschen Markt verwendet die Seite metrische Maße wie Zentimeter und Meter." },
+    { "question": "Wie wurden die Produkte ausgewählt?", "answer": "Die Produkte wurden anhand von Titeln, Tags, Beschreibungen und Kollektionen mit botanischem und wohnzimmerbezogenem Bezug ausgewählt." },
+    { "question": "Warum gibt es lokalisierte Varianten?", "answer": "Lokalisierte Varianten unterscheiden Sprache, Begriffe, Maßeinheiten, Währung, Slug, Canonical-URL und hreflang-Signale." }
+  ],
+  "schema_markup": {},
+  "meta_title": "Botanische Tapete Wohnzimmer",
+  "meta_description": "Entdecken Sie botanische Tapeten fürs Wohnzimmer mit kuratierter Produktauswahl, FAQ und lokaler Kaufberatung.",
+  "image_alt_text": [
+    { "productId": "gid://shopify/Product/8", "alt": "Botanische grüne Tapete als passende Auswahl für ein Wohnzimmer in Deutschland" }
+  ],
+  "internal_links": []
 }
 ```

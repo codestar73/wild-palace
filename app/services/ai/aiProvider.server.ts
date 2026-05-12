@@ -34,7 +34,11 @@ export function getAiProvider(): AiProvider {
 }
 
 class OpenAiSeoProvider implements AiProvider {
-  constructor(private readonly options: { apiKey: string; model: string }) {}
+  private readonly options: { apiKey: string; model: string };
+
+  constructor(options: { apiKey: string; model: string }) {
+    this.options = options;
+  }
 
   async generateJson(input: AiGenerateInput): Promise<GeneratedPlpContent> {
     const prompt = buildOpenAiPrompt(input);

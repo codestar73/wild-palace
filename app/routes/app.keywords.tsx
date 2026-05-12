@@ -4,7 +4,9 @@ import { Badge, BlockStack, Button, Card, InlineStack, Layout, Page, Select, Tex
 import { TitleBar } from "@shopify/app-bridge-react";
 import prisma from "../db.server";
 import { authenticate } from "../shopify.server";
+import { discoverKeywordOpportunities } from "../services/keywords/discovery.server";
 import { buildClusterKey, parseIntent } from "../services/keywords/intentParser.server";
+import { fetchCatalogProducts } from "../services/shopify/products.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
@@ -17,17 +19,31 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { session } = await authenticate.admin(request);
+  const { session, admin } = await authenticate.admin(request);
   const formData = await request.formData();
-  const rawKeywords = String(formData.get("keywords") ?? "");
+  const mode = String(formData.get("mode") ?? "manual");
   const locale = String(formData.get("locale") ?? "en-us");
+  const rawKeywords = mode === "auto"
+    ? discoverKeywordOpportunities(await fetchCatalogProducts(admin)).join("\n")
+    : String(formData.get("keywords") ?? "");
   const keywords = rawKeywords
     .split(/[\n,]/)
     .map((keyword) => keyword.trim())
     .filter(Boolean);
 
+  let imported = 0;
+  let skipped = 0;
+
   for (const keyword of keywords) {
     const intent = parseIntent(keyword, locale);
+    const existing = await prisma.keywordCandidate.findFirst({
+      where: { shop: session.shop, clusterKey: buildClusterKey(intent), locale },
+    });
+    if (existing) {
+      skipped += 1;
+      continue;
+    }
+
     await prisma.keywordCandidate.create({
       data: {
         shop: session.shop,
@@ -37,9 +53,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         clusterKey: buildClusterKey(intent),
       },
     });
+    imported += 1;
   }
 
-  return { imported: keywords.length };
+  return { imported, skipped, mode };
 };
 
 export default function Keywords() {
@@ -69,10 +86,13 @@ export default function Keywords() {
                   name="keywords"
                   multiline={6}
                   autoComplete="off"
-                  helpText="Paste one keyword per line, or comma-separated."
+                  helpText="Paste one keyword per line, comma-separated, or use auto-discovery below. CSV-style paste is accepted because the parser splits commas and new lines."
                 />
-                <Button submit variant="primary">Parse intent</Button>
-                {actionData ? <Text as="p">Imported {actionData.imported} keyword candidates.</Text> : null}
+                <InlineStack gap="300">
+                  <Button submit variant="primary" name="mode" value="manual">Parse pasted keywords</Button>
+                  <Button submit name="mode" value="auto">Auto-discover from catalogue</Button>
+                </InlineStack>
+                {actionData ? <Text as="p">Imported {actionData.imported}; skipped {actionData.skipped} existing clusters.</Text> : null}
               </BlockStack>
             </Form>
           </Card>
@@ -86,10 +106,11 @@ export default function Keywords() {
                   <BlockStack gap="100">
                     <Text as="p" fontWeight="semibold">{candidate.keyword}</Text>
                     <Text as="p" tone="subdued">{candidate.clusterKey || "unclustered"}</Text>
+                    <Text as="p" tone="subdued">Intent: {candidate.intentJson}</Text>
                   </BlockStack>
                   <InlineStack gap="300">
                     <Badge>{candidate.status}</Badge>
-                    <Link to={`/app/plps/new?keywordId=${candidate.id}`}>Generate</Link>
+                    <Link to={`/app/plps/new?keywordId=${candidate.id}`}>Preview matches</Link>
                   </InlineStack>
                 </InlineStack>
               ))}

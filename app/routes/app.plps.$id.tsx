@@ -6,28 +6,46 @@ import { TitleBar } from "@shopify/app-bridge-react";
 import prisma from "../db.server";
 import { authenticate } from "../shopify.server";
 import { parseGeneratedContent } from "../services/generation/plpGenerator.server";
+import { isTooSimilar } from "../services/matching/similarity.server";
 import { publishPlpPage } from "../services/shopify/publishing.server";
+import type { ParsedIntent } from "../services/types.server";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
   const plp = await prisma.plpPage.findFirst({ where: { id: params.id, shop: session.shop } });
   if (!plp) throw new Response("PLP not found", { status: 404 });
-  return { plp, content: parseGeneratedContent(plp.contentJson) };
+  const canonicalPlp = plp.canonicalPlpId ? await prisma.plpPage.findUnique({ where: { id: plp.canonicalPlpId } }) : null;
+  return { plp, canonicalPlp, content: parseGeneratedContent(plp.contentJson) };
 };
 
 export const action = async ({ request, params }: ActionFunctionArgs) => {
   const { session, admin } = await authenticate.admin(request);
   const plp = await prisma.plpPage.findFirst({ where: { id: params.id, shop: session.shop } });
   if (!plp) throw new Response("PLP not found", { status: 404 });
+  if (plp.status === "blocked_duplicate") throw new Response("Blocked duplicate PLPs cannot be published", { status: 400 });
 
   const content = parseGeneratedContent(plp.contentJson);
   if (!content) throw new Response("PLP content is missing", { status: 400 });
+  const seo = plp.seoJson ? JSON.parse(plp.seoJson) : null;
+  if (!seo) throw new Response("SEO payload is missing", { status: 400 });
+
+  const intent = JSON.parse(plp.intentJson) as ParsedIntent;
+  const published = await prisma.plpPage.findMany({
+    where: { shop: session.shop, status: "published", NOT: { id: plp.id } },
+    select: { id: true, intentJson: true },
+  });
+  const duplicate = published.find((existing) => isTooSimilar(intent, JSON.parse(existing.intentJson) as ParsedIntent));
+  if (duplicate) {
+    await prisma.plpPage.update({ where: { id: plp.id }, data: { status: "blocked_duplicate", canonicalPlpId: duplicate.id, noindex: true } });
+    return redirect(`/app/plps/${plp.id}`);
+  }
 
   const pageId = await publishPlpPage({
     admin,
     title: content.h1,
     slug: plp.slug,
     content,
+    seo: { ...seo, noindex: false },
   });
 
   await prisma.plpPage.update({
@@ -39,7 +57,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 };
 
 export default function PlpDetail() {
-  const { plp, content } = useLoaderData<typeof loader>();
+  const { plp, canonicalPlp, content } = useLoaderData<typeof loader>();
 
   return (
     <Page>
@@ -53,7 +71,8 @@ export default function PlpDetail() {
               <Text as="p">Slug: /pages/{plp.slug}</Text>
               <Text as="p">Products: {plp.productCount}</Text>
               <Text as="p">Noindex: {plp.noindex ? "yes" : "no"}</Text>
-              {plp.status !== "published" && content ? (
+              {canonicalPlp ? <Text as="p" tone="critical">Blocked as too similar to canonical page: {canonicalPlp.primaryKeyword}</Text> : null}
+              {plp.status === "ready" && content ? (
                 <Form method="post">
                   <Button submit variant="primary">Publish to Shopify Page</Button>
                 </Form>

@@ -1,5 +1,7 @@
 import prisma from "../../db.server";
 import { getAiProvider } from "../ai/aiProvider.server";
+import { selectRelatedPlps } from "../matching/relatedPlps.server";
+import { isTooSimilar } from "../matching/similarity.server";
 import type { CatalogProduct, GeneratedPlpContent, ParsedIntent } from "../types.server";
 import { loadLocaleConfig, loadPageTypeConfig } from "./configLoader.server";
 import { buildSeoJson, buildSlug } from "./seoBuilder.server";
@@ -18,7 +20,7 @@ export async function generatePlpDraft({
   products: CatalogProduct[];
   pageTypeId: string;
 }) {
-  const [pageConfig, localeConfig, settings, relatedPlps] = await Promise.all([
+  const [pageConfig, localeConfig, settings, publishedPlps] = await Promise.all([
     loadPageTypeConfig(pageTypeId),
     loadLocaleConfig(intent.locale),
     prisma.appSettings.upsert({
@@ -28,12 +30,44 @@ export async function generatePlpDraft({
     }),
     prisma.plpPage.findMany({
       where: { shop, status: "published" },
-      select: { slug: true, primaryKeyword: true },
-      take: 6,
+      select: { id: true, slug: true, primaryKeyword: true, intentJson: true },
+      take: 100,
     }),
   ]);
 
+  const slug = buildSlug(intent);
+  const duplicate = publishedPlps.find((plp) => isTooSimilar(intent, JSON.parse(plp.intentJson) as ParsedIntent));
+  if (duplicate) {
+    return prisma.plpPage.upsert({
+      where: { shop_locale_slug: { shop, locale: intent.locale, slug } },
+      update: {
+        keywordCandidateId,
+        primaryKeyword: intent.primaryKeyword,
+        status: "blocked_duplicate",
+        intentJson: JSON.stringify(intent),
+        productIdsJson: JSON.stringify(products.map((product) => product.id)),
+        canonicalPlpId: duplicate.id,
+        noindex: true,
+        productCount: products.length,
+      },
+      create: {
+        shop,
+        keywordCandidateId,
+        primaryKeyword: intent.primaryKeyword,
+        locale: intent.locale,
+        slug,
+        status: "blocked_duplicate",
+        intentJson: JSON.stringify(intent),
+        productIdsJson: JSON.stringify(products.map((product) => product.id)),
+        canonicalPlpId: duplicate.id,
+        noindex: true,
+        productCount: products.length,
+      },
+    });
+  }
+
   const aiProvider = getAiProvider();
+  const relatedPlps = selectRelatedPlps(intent, publishedPlps);
   let content: GeneratedPlpContent | null = null;
   let validationErrors: string[] = [];
 
@@ -55,7 +89,6 @@ export async function generatePlpDraft({
     throw new Error(`Generated content failed schema validation: ${validationErrors.join(", ")}`);
   }
 
-  const slug = buildSlug(intent);
   const seo = buildSeoJson({ content, products, locale: localeConfig, slug });
 
   return prisma.plpPage.upsert({
@@ -68,7 +101,7 @@ export async function generatePlpDraft({
       productIdsJson: JSON.stringify(products.map((product) => product.id)),
       contentJson: JSON.stringify(content),
       seoJson: JSON.stringify(seo),
-      noindex: false,
+      noindex: true,
       productCount: products.length,
     },
     create: {
@@ -82,7 +115,7 @@ export async function generatePlpDraft({
       productIdsJson: JSON.stringify(products.map((product) => product.id)),
       contentJson: JSON.stringify(content),
       seoJson: JSON.stringify(seo),
-      noindex: false,
+      noindex: true,
       productCount: products.length,
     },
   });
