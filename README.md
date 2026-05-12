@@ -49,6 +49,14 @@ npm run dev:ipv4
 
 This sets `NODE_OPTIONS=--dns-result-order=ipv4first`, which fixes a Windows localhost IPv4/IPv6 tunnel mismatch.
 
+If a VPN such as Astrill still blocks `trycloudflare.com`, bypass the Cloudflare tunnel entirely and use Shopify CLI localhost mode:
+
+```bash
+npm run dev:localhost
+```
+
+This is the recommended VPN-safe development command for this machine. It is enough for local app review in the Shopify admin; public callbacks/webhooks still need a reachable tunnel or deployed URL.
+
 ## Environment
 
 ```env
