@@ -2,6 +2,7 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "@remix-run/node";
 import { Form, useLoaderData } from "@remix-run/react";
 import { BlockStack, Button, Card, Layout, Page, Select, Text, TextField } from "@shopify/polaris";
 import { TitleBar } from "@shopify/app-bridge-react";
+import { useState } from "react";
 import prisma from "../db.server";
 import { authenticate } from "../shopify.server";
 
@@ -42,6 +43,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 export default function Settings() {
   const { settings } = useLoaderData<typeof loader>();
   const competitors = JSON.parse(settings.competitorUrls || "[]").join("\n");
+  const [aiProvider, setAiProvider] = useState(settings.aiProvider);
+  const [aiModel, setAiModel] = useState(settings.aiModel);
+  const [defaultLocales, setDefaultLocales] = useState(settings.defaultLocales);
+  const [brandTone, setBrandTone] = useState(settings.brandTone);
+  const [competitorUrls, setCompetitorUrls] = useState(competitors);
 
   return (
     <Page>
@@ -55,13 +61,14 @@ export default function Settings() {
                 <Select
                   label="AI provider"
                   name="aiProvider"
-                  defaultValue={settings.aiProvider}
+                  value={aiProvider}
+                  onChange={setAiProvider}
                   options={[{ label: "OpenAI", value: "openai" }, { label: "Mock/demo", value: "mock" }]}
                 />
-                <TextField label="AI model" name="aiModel" defaultValue={settings.aiModel} autoComplete="off" />
-                <TextField label="Default locales" name="defaultLocales" defaultValue={settings.defaultLocales} autoComplete="off" helpText="Comma-separated locale IDs, e.g. en-us,en-au,de-de" />
-                <TextField label="Brand tone" name="brandTone" defaultValue={settings.brandTone} autoComplete="off" />
-                <TextField label="Competitor URLs" name="competitorUrls" defaultValue={competitors} multiline={4} autoComplete="off" />
+                <TextField label="AI model" name="aiModel" value={aiModel} onChange={setAiModel} autoComplete="off" />
+                <TextField label="Default locales" name="defaultLocales" value={defaultLocales} onChange={setDefaultLocales} autoComplete="off" helpText="Comma-separated locale IDs, e.g. en-us,en-au,de-de" />
+                <TextField label="Brand tone" name="brandTone" value={brandTone} onChange={setBrandTone} autoComplete="off" />
+                <TextField label="Competitor URLs" name="competitorUrls" value={competitorUrls} onChange={setCompetitorUrls} multiline={4} autoComplete="off" />
                 <Button submit variant="primary">Save settings</Button>
               </BlockStack>
             </Form>

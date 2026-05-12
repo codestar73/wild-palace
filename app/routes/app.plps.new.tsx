@@ -3,6 +3,7 @@ import { redirect } from "@remix-run/node";
 import { Form, useLoaderData } from "@remix-run/react";
 import { Badge, BlockStack, Button, Card, Checkbox, Layout, Page, Text } from "@shopify/polaris";
 import { TitleBar } from "@shopify/app-bridge-react";
+import { useState } from "react";
 import prisma from "../db.server";
 import { authenticate } from "../shopify.server";
 import { generatePlpDraft } from "../services/generation/plpGenerator.server";
@@ -77,6 +78,13 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
 export default function NewPlp() {
   const { keyword, intent, matches, publishable } = useLoaderData<typeof loader>();
+  const [selectedProductIds, setSelectedProductIds] = useState(() => matches.map((match) => match.product.id));
+
+  const toggleProduct = (productId: string, checked: boolean) => {
+    setSelectedProductIds((current) => checked
+      ? [...new Set([...current, productId])]
+      : current.filter((id) => id !== productId));
+  };
 
   return (
     <Page>
@@ -101,10 +109,14 @@ export default function NewPlp() {
                       label={`${match.product.title} — score ${match.score} — ${match.reasons.join(", ") || "catalog match"}`}
                       name="productId"
                       value={match.product.id}
-                      defaultChecked
+                      checked={selectedProductIds.includes(match.product.id)}
+                      onChange={(checked) => toggleProduct(match.product.id, checked)}
                     />
                   ))}
-                  <Button submit variant="primary" disabled={!publishable}>Generate PLP draft from selected products</Button>
+                  <Text as="p" tone={selectedProductIds.length < 6 ? "critical" : "subdued"}>
+                    Selected products: {selectedProductIds.length}. At least 6 are required.
+                  </Text>
+                  <Button submit variant="primary" disabled={!publishable || selectedProductIds.length < 6}>Generate PLP draft from selected products</Button>
                 </BlockStack>
               </Form>
             </BlockStack>

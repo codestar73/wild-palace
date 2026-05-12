@@ -2,6 +2,7 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "@remix-run/node";
 import { Form, Link, useActionData, useLoaderData } from "@remix-run/react";
 import { Badge, BlockStack, Button, Card, InlineStack, Layout, Page, Select, Text, TextField } from "@shopify/polaris";
 import { TitleBar } from "@shopify/app-bridge-react";
+import { useState } from "react";
 import prisma from "../db.server";
 import { authenticate } from "../shopify.server";
 import { discoverKeywordOpportunities } from "../services/keywords/discovery.server";
@@ -62,6 +63,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 export default function Keywords() {
   const { keywords } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
+  const [locale, setLocale] = useState("en-us");
+  const [keywordText, setKeywordText] = useState("");
 
   return (
     <Page>
@@ -75,6 +78,8 @@ export default function Keywords() {
                 <Select
                   label="Locale"
                   name="locale"
+                  value={locale}
+                  onChange={setLocale}
                   options={[
                     { label: "English — US", value: "en-us" },
                     { label: "English — Australia", value: "en-au" },
@@ -84,6 +89,8 @@ export default function Keywords() {
                 <TextField
                   label="Keywords"
                   name="keywords"
+                  value={keywordText}
+                  onChange={setKeywordText}
                   multiline={6}
                   autoComplete="off"
                   helpText="Paste one keyword per line, comma-separated, or use auto-discovery below. CSV-style paste is accepted because the parser splits commas and new lines."
