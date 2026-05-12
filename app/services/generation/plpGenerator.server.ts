@@ -33,17 +33,25 @@ export async function generatePlpDraft({
     }),
   ]);
 
-  const content = await getAiProvider().generateJson({
-    pageConfig,
-    intent,
-    products,
-    locale: localeConfig,
-    relatedPlps,
-    brandTone: settings.brandTone,
-  });
+  const aiProvider = getAiProvider();
+  let content: GeneratedPlpContent | null = null;
+  let validationErrors: string[] = [];
 
-  const validationErrors = validateJsonSchema(content, pageConfig.output_schema);
-  if (validationErrors.length > 0) {
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    content = await aiProvider.generateJson({
+      pageConfig,
+      intent,
+      products,
+      locale: localeConfig,
+      relatedPlps,
+      brandTone: settings.brandTone,
+    });
+
+    validationErrors = validateJsonSchema(content, pageConfig.output_schema);
+    if (validationErrors.length === 0) break;
+  }
+
+  if (!content || validationErrors.length > 0) {
     throw new Error(`Generated content failed schema validation: ${validationErrors.join(", ")}`);
   }
 

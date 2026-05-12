@@ -20,9 +20,71 @@ export interface AiProvider {
 }
 
 export function getAiProvider(): AiProvider {
+  const provider = process.env.AI_PROVIDER ?? "mock";
+
+  if (provider === "openai") {
+    return new OpenAiSeoProvider({
+      apiKey: requiredEnv("OPENAI_API_KEY"),
+      model: process.env.AI_MODEL ?? "gpt-4o-mini",
+    });
+  }
+
   // The mock provider keeps local development and review deterministic.
-  // Real providers can be added behind this interface without changing callers.
   return new MockSeoProvider();
+}
+
+class OpenAiSeoProvider implements AiProvider {
+  constructor(private readonly options: { apiKey: string; model: string }) {}
+
+  async generateJson(input: AiGenerateInput): Promise<GeneratedPlpContent> {
+    const prompt = buildOpenAiPrompt(input);
+    let lastError: unknown;
+
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        const response = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${this.options.apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: this.options.model,
+            temperature: input.pageConfig.generation.temperature,
+            response_format: { type: "json_object" },
+            messages: [
+              {
+                role: "system",
+                content: `${input.pageConfig.generation.system_prompt}\nReturn only valid JSON. Match the provided output schema exactly. Do not include markdown or commentary.`,
+              },
+              {
+                role: "user",
+                content: attempt === 1
+                  ? prompt
+                  : `${prompt}\n\nPrevious output was invalid or incomplete. Return a complete JSON object matching the schema exactly.`,
+              },
+            ],
+          }),
+        });
+
+        if (!response.ok) {
+          throw new Error(`OpenAI request failed: ${response.status} ${await response.text()}`);
+        }
+
+        const payload = await response.json() as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const content = payload.choices?.[0]?.message?.content;
+        if (!content) throw new Error("OpenAI response did not include message content");
+
+        return JSON.parse(content) as GeneratedPlpContent;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+
+    throw lastError instanceof Error ? lastError : new Error("OpenAI generation failed");
+  }
 }
 
 class MockSeoProvider implements AiProvider {
@@ -79,6 +141,23 @@ class MockSeoProvider implements AiProvider {
       })),
     };
   }
+}
+
+function buildOpenAiPrompt(input: AiGenerateInput): string {
+  const { pageConfig, intent, products, locale, relatedPlps, brandTone } = input;
+  const template = pageConfig.generation.user_prompt_template
+    .replace("{intent_json}", JSON.stringify(intent, null, 2))
+    .replace("{products_json}", JSON.stringify(products, null, 2))
+    .replace("{locale_json}", JSON.stringify(locale, null, 2))
+    .replace("{related_plps_json}", JSON.stringify(relatedPlps, null, 2));
+
+  return `${template}\n\nBRAND_TONE: ${brandTone}\nSECTION_COUNT: ${pageConfig.generation.section_count}\nOUTPUT_SCHEMA: ${JSON.stringify(pageConfig.output_schema, null, 2)}\n\nRules:\n- h1 must exactly match the primary keyword.\n- intro must clearly declare the page topic in the first 100 words.\n- meta_title must be 60 characters or fewer and written for click-through rate.\n- FAQ answers must be standalone and directly citable by AI answer engines.\n- image_alt_text must include one intent-aware alt text entry per product id.\n- internal_links must use related PLPs when relevant.\n- Localize language, terminology, measurement system, and currency for the target locale.\n- Do not invent products, prices, URLs, or product ids.`;
+}
+
+function requiredEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is required when AI_PROVIDER=openai`);
+  return value;
 }
 
 function buildTopic(intent: ParsedIntent): string {

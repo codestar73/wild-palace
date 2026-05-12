@@ -20,14 +20,15 @@ Implemented:
 - JSON page-type config files with output schema definitions.
 - Locale config files for `en-us`, `en-au`, and `de-de`.
 - Provider abstraction boundary for AI generation.
+- OpenAI provider selected by `AI_PROVIDER=openai` and `OPENAI_API_KEY`.
 - Deterministic mock SEO generator for local review without an API key.
-- JSON schema validation before PLP draft persistence.
+- JSON schema validation with retry before PLP draft persistence.
 - Draft PLP preview and Shopify Page publishing flow.
 - Generated `llms.txt` and `sitemap-ai.xml` routes.
 
 Not fully productionized yet:
 
-- Real OpenAI/Claude/Gemini provider implementations.
+- Claude/Gemini provider implementations; OpenAI is implemented and the interface is provider-agnostic.
 - CSV upload UI; manual paste is implemented first because it exercises the same ingestion path.
 - Full semantic keyword embeddings; the MVP uses structured-intent clustering and weighted similarity.
 - Theme-level root hosting for `llms.txt`; current route is app-hosted and documents the production path.
@@ -41,6 +42,12 @@ npm run prisma migrate dev -- --name init
 npm run dev
 ```
 
+On Windows, if the Cloudflare preview tunnel returns `502 Bad Gateway` while the local URL works, run the IPv4-safe dev script instead:
+
+```bash
+npm run dev:ipv4
+```
+
 Shopify CLI login and app linking are still required for a real development store.
 
 ## Environment
@@ -52,9 +59,13 @@ SHOPIFY_APP_URL=...
 SCOPES=read_products,write_pages
 AI_PROVIDER=mock
 AI_MODEL=mock-seo-writer
+# For real AI generation:
+# OPENAI_API_KEY=...
+# AI_PROVIDER=openai
+# AI_MODEL=gpt-4o-mini
 ```
 
-The MVP defaults to a mock provider so reviewers can inspect the complete flow without a paid LLM key.
+The MVP defaults to a mock provider so reviewers can inspect the complete flow without a paid LLM key. Set `AI_PROVIDER=openai` with `OPENAI_API_KEY` to use OpenAI for live JSON generation.
 
 ## Architecture
 
@@ -196,7 +207,7 @@ same locale and weighted intent similarity >= 0.78
 
 ## Known gaps and next steps
 
-1. Add real AI providers behind `AiProvider` for OpenAI, Claude, and Gemini.
+1. Add Claude and Gemini providers behind `AiProvider` using the same JSON-generation contract as OpenAI.
 2. Add CSV upload beside manual paste.
 3. Add merchant-side manual product adjustment before generation.
 4. Enforce similarity blocking before publish, not only as a helper.

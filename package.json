@@ -4,6 +4,7 @@
   "scripts": {
     "build": "remix vite:build",
     "dev": "shopify app dev",
+    "dev:ipv4": "powershell -ExecutionPolicy Bypass -File ./scripts/dev-shopify-ipv4.ps1",
     "config:link": "shopify app config link",
     "generate": "shopify app generate",
     "deploy": "shopify app deploy",
