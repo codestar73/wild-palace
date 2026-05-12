@@ -7,5 +7,5 @@ webhooks_path = "/webhooks/app/uninstalled"
 {%- assign exec = 'yarn' -%}
 {%- endif %}
 [commands]
-predev = "{{ exec }} prisma generate"
+predev = "node scripts/prisma-generate-safe.mjs"
 dev = "{{ exec }} prisma migrate deploy && {{ exec }} remix vite:dev --host 0.0.0.0"
