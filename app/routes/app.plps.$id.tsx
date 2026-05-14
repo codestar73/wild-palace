@@ -8,6 +8,7 @@ import { authenticate } from "../shopify.server";
 import { parseGeneratedContent } from "../services/generation/plpGenerator.server";
 import { isTooSimilar } from "../services/matching/similarity.server";
 import { publishPlpPage } from "../services/shopify/publishing.server";
+import { fetchCatalogProducts } from "../services/shopify/products.server";
 import type { ParsedIntent } from "../services/types.server";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
@@ -40,12 +41,22 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     return redirect(`/app/plps/${plp.id}`);
   }
 
+  const productIds = JSON.parse(plp.productIdsJson) as string[];
+  const catalogProducts = await fetchCatalogProducts(admin);
+  const productsById = new Map(catalogProducts.map((product) => [product.id, product]));
+  const products = productIds.flatMap((productId) => {
+    const product = productsById.get(productId);
+    return product ? [product] : [];
+  });
+  if (products.length === 0) throw new Response("No matched products found for this PLP", { status: 400 });
+
   const pageId = await publishPlpPage({
     admin,
     title: content.h1,
     slug: plp.slug,
     content,
     seo: { ...seo, noindex: false },
+    products,
   });
 
   await prisma.plpPage.update({
