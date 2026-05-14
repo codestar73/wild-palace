@@ -25,6 +25,7 @@ export interface CatalogProduct {
   tags: string[];
   collections: string[];
   imageUrl?: string;
+  previewUrl?: string;
   price?: string;
   currencyCode?: string;
 }

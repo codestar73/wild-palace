@@ -68,7 +68,7 @@ function renderPlpHtml(content: GeneratedPlpContent, seo: SeoPayload, products: 
     .join("\n");
   const productCards = products
     .map((product) => {
-      const productUrl = `/products/${escapeHtml(product.handle)}`;
+      const productUrl = escapeHtml(product.previewUrl || `/products/${product.handle}`);
       const imageUrl = product.imageUrl || buildPlaceholderImage(product.title);
       const image = `<a href="${productUrl}"><img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(findProductAltText(content, product))}" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;background:#f3efe8;" /></a>`;
       const price = product.price ? `<p>${escapeHtml(product.currencyCode ?? "")} ${escapeHtml(product.price)}</p>` : "";

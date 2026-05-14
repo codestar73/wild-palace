@@ -120,7 +120,7 @@ export default function PlpDetail() {
                             )}
                             <Text as="p" fontWeight="semibold">{product.title}</Text>
                             {product.price ? <Text as="p" tone="subdued">{product.currencyCode} {product.price}</Text> : null}
-                            <a href={`https://${shopDomain}/products/${product.handle}`} target="_blank" rel="noreferrer">View product</a>
+                            <a href={product.previewUrl || `https://${shopDomain}/products/${product.handle}`} target="_blank" rel="noreferrer">View product</a>
                           </li>
                         ))}
                       </ul>

@@ -8,6 +8,8 @@ interface ShopifyProductNode {
   description: string;
   tags: string[];
   featuredImage?: { url: string } | null;
+  onlineStorePreviewUrl?: string | null;
+  onlineStoreUrl?: string | null;
   collections: { edges: Array<{ node: { title: string } }> };
   variants: { edges: Array<{ node: { price: string; currencyCode?: string } }> };
 }
@@ -25,6 +27,8 @@ export async function fetchCatalogProducts(admin: AdminApiContext, first = 100):
               description
               tags
               featuredImage { url }
+              onlineStorePreviewUrl
+              onlineStoreUrl
               collections(first: 10) { edges { node { title } } }
               variants(first: 1) { edges { node { price } } }
             }
@@ -45,6 +49,7 @@ export async function fetchCatalogProducts(admin: AdminApiContext, first = 100):
     tags: node.tags ?? [],
     collections: node.collections.edges.map((edge) => edge.node.title),
     imageUrl: node.featuredImage?.url,
+    previewUrl: node.onlineStorePreviewUrl ?? node.onlineStoreUrl ?? undefined,
     price: node.variants.edges[0]?.node.price,
   }));
 }
