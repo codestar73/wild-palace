@@ -12,11 +12,19 @@ import { fetchCatalogProducts } from "../services/shopify/products.server";
 import type { ParsedIntent } from "../services/types.server";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
-  const { session } = await authenticate.admin(request);
+  const { session, admin } = await authenticate.admin(request);
   const plp = await prisma.plpPage.findFirst({ where: { id: params.id, shop: session.shop } });
   if (!plp) throw new Response("PLP not found", { status: 404 });
   const canonicalPlp = plp.canonicalPlpId ? await prisma.plpPage.findUnique({ where: { id: plp.canonicalPlpId } }) : null;
-  return { plp, canonicalPlp, content: parseGeneratedContent(plp.contentJson) };
+  const productIds = JSON.parse(plp.productIdsJson) as string[];
+  const catalogProducts = await fetchCatalogProducts(admin);
+  const productsById = new Map(catalogProducts.map((product) => [product.id, product]));
+  const products = productIds.flatMap((productId) => {
+    const product = productsById.get(productId);
+    return product ? [product] : [];
+  });
+
+  return { plp, canonicalPlp, content: parseGeneratedContent(plp.contentJson), products, shopDomain: session.shop };
 };
 
 export const action = async ({ request, params }: ActionFunctionArgs) => {
@@ -68,7 +76,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 };
 
 export default function PlpDetail() {
-  const { plp, canonicalPlp, content } = useLoaderData<typeof loader>();
+  const { plp, canonicalPlp, content, products, shopDomain } = useLoaderData<typeof loader>();
 
   return (
     <Page>
@@ -99,7 +107,28 @@ export default function PlpDetail() {
                 <>
                   <Text as="h1" variant="headingLg">{content.h1}</Text>
                   <Text as="p">{content.intro}</Text>
-                  {content.sections.map((section) => (
+                  {products.length > 0 ? (
+                    <BlockStack gap="200">
+                      <Text as="h3" variant="headingMd">Matched products</Text>
+                      <ul style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 16, padding: 0, margin: 0 }}>
+                        {products.map((product) => (
+                          <li key={product.id} style={{ listStyle: "none" }}>
+                            {product.imageUrl ? (
+                              <img src={product.imageUrl} alt={product.title} style={{ width: "100%", aspectRatio: "1 / 1", objectFit: "cover", borderRadius: 8 }} />
+                            ) : (
+                              <div style={{ width: "100%", aspectRatio: "1 / 1", borderRadius: 8, background: "#f3efe8", display: "grid", placeItems: "center", color: "#5f533f" }}>Image coming soon</div>
+                            )}
+                            <Text as="p" fontWeight="semibold">{product.title}</Text>
+                            {product.price ? <Text as="p" tone="subdued">{product.currencyCode} {product.price}</Text> : null}
+                            <a href={`https://${shopDomain}/products/${product.handle}`} target="_blank" rel="noreferrer">View product</a>
+                          </li>
+                        ))}
+                      </ul>
+                    </BlockStack>
+                  ) : (
+                    <Text as="p" tone="critical">No matched products found in the current Shopify catalog.</Text>
+                  )}
+                  {(content.sections ?? []).map((section) => (
                     <BlockStack key={section.heading} gap="100">
                       <Text as="h3" variant="headingMd">{section.heading}</Text>
                       <Text as="p">{section.body}</Text>
