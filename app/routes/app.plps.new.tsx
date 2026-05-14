@@ -22,7 +22,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   const intent = JSON.parse(keyword.intentJson) as ParsedIntent;
   const products = await fetchCatalogProducts(admin);
-  const matches = matchProducts(intent, products);
+  const matches = await matchProducts(intent, products);
 
   await prisma.keywordCandidate.update({
     where: { id: keyword.id },
@@ -53,7 +53,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
   const intent = JSON.parse(keyword.intentJson) as ParsedIntent;
   const products = await fetchCatalogProducts(admin);
-  const matches = matchProducts(intent, products);
+  const matches = await matchProducts(intent, products);
   const selectedIds = formData.getAll("productId").map(String);
   const selectedProducts = matches
     .filter((match) => selectedIds.length === 0 || selectedIds.includes(match.product.id))

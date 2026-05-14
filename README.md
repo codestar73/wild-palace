@@ -16,7 +16,7 @@ The project starts from the official Shopify CLI Remix template and is installab
   - auto-discovery from product titles, descriptions, tags, and collections
   - manual paste / CSV-style paste, splitting on new lines and commas
 - Rule-based intent parser for style, room, colour, attribute, use case, audience, and locale.
-- Product matching against Shopify title, description, handle, tags, and collection membership.
+- Hybrid product matching against Shopify title, description, handle, tags, and collection membership, with optional AI semantic review/reranking when `AI_PROVIDER=openai`.
 - Merchant product-match preview with manual checkbox adjustment before generation.
 - Minimum product threshold of 6 products. Below-threshold keywords are marked `needs_review` and cannot be generated.
 - JSON page-type configs with prompt templates and JSON Schema output validation.
@@ -134,6 +134,17 @@ Draft/ready PLPs remain `noindex` until the final publish action succeeds.
 ## What happens when a query matches fewer than 6 products?
 
 The candidate is surfaced to the merchant as `needs_review`. The merchant can improve catalogue tagging, adjust the keyword, or reject it. The app does not publish thin or misleading pages.
+
+## Product matching strategy
+
+Product matching is intentionally hybrid rather than substring-only:
+
+1. A deterministic scorer creates a candidate set from catalogue evidence in product titles, descriptions, handles, tags, and collection membership.
+2. Hard safety exclusions run before and after AI review. For example, child-oriented intents such as `kids room`, `nursery`, or `parents` exclude dark, moody, gothic, black, dramatic, horror, or otherwise adult/intense wallpapers.
+3. When `AI_PROVIDER=openai` and `OPENAI_API_KEY` are configured, the candidate set is passed to a strict matching prompt. The model returns JSON only: product id, include/exclude decision, score, and reasons. Only products with `decision: include` and score `>= 60` are eligible.
+4. If AI matching fails or is not configured, the app falls back to the deterministic matcher so local review still works.
+
+This keeps LLM judgement focused on semantic fit and synonyms while preserving deterministic guardrails and the 6-product publishing threshold.
 
 ## Prompt and page differentiation strategy
 
