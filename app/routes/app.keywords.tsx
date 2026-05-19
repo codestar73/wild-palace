@@ -13,6 +13,13 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
   const keywords = await prisma.keywordCandidate.findMany({
     where: { shop: session.shop },
+    include: {
+      plps: {
+        select: { id: true, status: true },
+        orderBy: { updatedAt: "desc" },
+        take: 1,
+      },
+    },
     orderBy: { createdAt: "desc" },
     take: 50,
   });
@@ -116,8 +123,12 @@ export default function Keywords() {
                     <Text as="p" tone="subdued">Intent: {candidate.intentJson}</Text>
                   </BlockStack>
                   <InlineStack gap="300">
-                    <Badge>{candidate.status}</Badge>
-                    <Link to={`/app/plps/new?keywordId=${candidate.id}`}>Preview matches</Link>
+                    <Badge>{candidate.plps[0]?.status ?? candidate.status}</Badge>
+                    {candidate.plps[0] ? (
+                      <Link to={`/app/plps/${candidate.plps[0].id}`}>View existing PLP</Link>
+                    ) : (
+                      <Link to={`/app/plps/new?keywordId=${candidate.id}`}>Preview matches</Link>
+                    )}
                   </InlineStack>
                 </InlineStack>
               ))}

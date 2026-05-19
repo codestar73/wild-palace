@@ -7,6 +7,7 @@ import { useState } from "react";
 import prisma from "../db.server";
 import { authenticate } from "../shopify.server";
 import { generatePlpDraft } from "../services/generation/plpGenerator.server";
+import { buildSlug } from "../services/generation/seoBuilder.server";
 import { matchProducts, isPublishableMatch } from "../services/matching/productMatcher.server";
 import { fetchCatalogProducts } from "../services/shopify/products.server";
 import type { ParsedIntent } from "../services/types.server";
@@ -21,6 +22,19 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   if (!keyword) throw new Response("Keyword not found", { status: 404 });
 
   const intent = JSON.parse(keyword.intentJson) as ParsedIntent;
+  const existingPlp = await prisma.plpPage.findFirst({
+    where: {
+      shop: session.shop,
+      locale: intent.locale,
+      OR: [
+        { keywordCandidateId: keyword.id },
+        { slug: buildSlug(intent) },
+      ],
+    },
+    select: { id: true },
+  });
+  if (existingPlp) return redirect(`/app/plps/${existingPlp.id}`);
+
   const products = await fetchCatalogProducts(admin);
   const matches = await matchProducts(intent, products);
 
@@ -52,6 +66,19 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   if (!keyword) throw new Response("Keyword not found", { status: 404 });
 
   const intent = JSON.parse(keyword.intentJson) as ParsedIntent;
+  const existingPlp = await prisma.plpPage.findFirst({
+    where: {
+      shop: session.shop,
+      locale: intent.locale,
+      OR: [
+        { keywordCandidateId: keyword.id },
+        { slug: buildSlug(intent) },
+      ],
+    },
+    select: { id: true },
+  });
+  if (existingPlp) return redirect(`/app/plps/${existingPlp.id}`);
+
   const products = await fetchCatalogProducts(admin);
   const matches = await matchProducts(intent, products);
   const selectedIds = formData.getAll("productId").map(String);
